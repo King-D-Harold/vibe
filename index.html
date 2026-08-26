@@ -37,6 +37,7 @@
     <tbody id="tbody"></tbody>
   </table>
 
+<script src="booking-judge.js"></script>
 <script>
 (async function () {
   const fxEl = document.getElementById('fxRate');
@@ -139,15 +140,10 @@ document.getElementById('fileInput').addEventListener('change', function (e) {
 
     rows.forEach(cols => {
       const [bookingNo, shipName, voyage, shipper, containers, etd] = cols;
-      const missingRequired = !bookingNo || !shipName || !voyage;
+      const { missingRequired, voyageFormatMismatch, bookingDuplicate } =
+        judgeBookingRow(cols, modeLen, bookingNoCounts);
       if (missingRequired) missingCount++;
-
-      const voyageMatch = voyage && voyage.match(/^(\d+)/);
-      const voyageFormatMismatch = !!voyageMatch &&
-        (voyageMatch[1].length !== modeLen || voyageMatch[1].startsWith('0'));
       if (voyageFormatMismatch) formatMismatchCount++;
-
-      const bookingDuplicate = !!bookingNo && bookingNoCounts[bookingNo] > 1;
       if (bookingDuplicate) duplicateCount++;
 
       const tr = document.createElement('tr');
