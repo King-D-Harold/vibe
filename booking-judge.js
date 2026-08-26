@@ -11,3 +11,8 @@ function judgeBookingRow(cols, modeLen, bookingNoCounts) {
 
   return { missingRequired, voyageFormatMismatch, bookingDuplicate };
 }
+
+function judgeFxDate(fxDateLine, todayStr) {
+  const fxDateStale = fxDateLine.trim() !== todayStr;
+  return { fxDateStale };
+}

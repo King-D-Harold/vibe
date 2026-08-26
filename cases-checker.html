@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부킹 목록 판정 검사기</title>
+<style>
+  body { font-family: sans-serif; margin: 20px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+  th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; font-size: 14px; vertical-align: top; }
+  th { background: #f2f2f2; }
+  tr.pass { background: #e6f7e6; }
+  tr.fail { background: #fde0e0; }
+  tr.unwritten { background: #f0f0f0; color: #666; }
+  #summary { margin-top: 10px; font-size: 14px; font-weight: bold; }
+  .detail-label { font-weight: bold; }
+  .detail-line { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+  <h1>부킹 목록 판정 검사기</h1>
+  <input type="file" id="folderInput" webkitdirectory multiple>
+  <div id="summary"></div>
+  <table id="table" style="display:none">
+    <thead>
+      <tr>
+        <th>케이스 이름</th>
+        <th>상태</th>
+        <th>실패 상세</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+<script src="booking-judge.js"></script>
+<script>
+function parseCsvLine(line) {
+  const result = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++; }
+        else { inQuotes = false; }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      result.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  result.push(cur);
+  return result;
+}
+
+function readFileAsText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = function (evt) {
+      const buffer = evt.target.result;
+      let text;
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+      } catch (e) {
+        text = new TextDecoder('euc-kr').decode(buffer);
+      }
+      if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+      resolve(text);
+    };
+    reader.onerror = reject;
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function todayStr() {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + mm + '-' + dd;
+}
+
+function buildResultLines(csvText, fxDateText) {
+  const lines = csvText.split(/\r?\n/).filter(line => line.length > 0);
+  const rows = lines.slice(1).map(parseCsvLine);
+
+  const digitLenCounts = {};
+  rows.forEach(cols => {
+    const voyage = cols[2];
+    const match = voyage && voyage.match(/^(\d+)/);
+    if (match) {
+      const len = match[1].length;
+      digitLenCounts[len] = (digitLenCounts[len] || 0) + 1;
+    }
+  });
+  let modeLen = null;
+  let modeCount = -1;
+  for (const len in digitLenCounts) {
+    if (digitLenCounts[len] > modeCount) {
+      modeCount = digitLenCounts[len];
+      modeLen = Number(len);
+    }
+  }
+
+  const bookingNoCounts = {};
+  rows.forEach(cols => {
+    const bookingNo = cols[0];
+    if (bookingNo) bookingNoCounts[bookingNo] = (bookingNoCounts[bookingNo] || 0) + 1;
+  });
+
+  let missingCount = 0, formatMismatchCount = 0, duplicateCount = 0;
+  rows.forEach(cols => {
+    const { missingRequired, voyageFormatMismatch, bookingDuplicate } =
+      judgeBookingRow(cols, modeLen, bookingNoCounts);
+    if (missingRequired) missingCount++;
+    if (voyageFormatMismatch) formatMismatchCount++;
+    if (bookingDuplicate) duplicateCount++;
+  });
+
+  const resultLines = [];
+  if (missingCount) resultLines.push('필수 칸 없음 ' + missingCount + '건');
+  if (formatMismatchCount) resultLines.push('항차 형식 다름 ' + formatMismatchCount + '건');
+  if (duplicateCount) resultLines.push('부킹번호 중복 ' + duplicateCount + '건');
+
+  if (fxDateText !== null) {
+    const { fxDateStale } = judgeFxDate(fxDateText, todayStr());
+    if (fxDateStale) resultLines.push('환율 최신 아님');
+  }
+
+  if (resultLines.length === 0) resultLines.push('걸린 줄 0건');
+  return resultLines;
+}
+
+function groupFilesByCase(files) {
+  const cases = {};
+  for (const file of files) {
+    const rel = file.webkitRelativePath || '';
+    const parts = rel.split('/');
+    if (parts.length < 3) continue;
+    const caseName = parts[1];
+    const fileName = parts[parts.length - 1];
+    if (fileName !== '입력.csv' && fileName !== '기대.txt' && fileName !== '환율날짜.txt') continue;
+    if (!cases[caseName]) cases[caseName] = {};
+    cases[caseName][fileName] = file;
+  }
+  return cases;
+}
+
+document.getElementById('folderInput').addEventListener('change', async function (e) {
+  const files = Array.from(e.target.files);
+  const cases = groupFilesByCase(files);
+  const caseNames = Object.keys(cases).sort();
+
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+
+  let passCount = 0, failCount = 0, unwrittenCount = 0;
+
+  for (const caseName of caseNames) {
+    const entry = cases[caseName];
+    if (!entry['입력.csv'] || !entry['기대.txt']) continue;
+
+    const csvText = await readFileAsText(entry['입력.csv']);
+    const expectedText = await readFileAsText(entry['기대.txt']);
+    const fxDateText = entry['환율날짜.txt'] ? await readFileAsText(entry['환율날짜.txt']) : null;
+
+    const resultLines = buildResultLines(csvText, fxDateText);
+    const expectedLines = expectedText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+
+    const tr = document.createElement('tr');
+    const nameTd = document.createElement('td');
+    nameTd.textContent = caseName;
+    tr.appendChild(nameTd);
+
+    const statusTd = document.createElement('td');
+    const detailTd = document.createElement('td');
+
+    if (expectedLines.length === 0) {
+      tr.className = 'unwritten';
+      statusTd.textContent = '기대 미작성';
+      detailTd.textContent = '';
+      unwrittenCount++;
+    } else {
+      const missing = expectedLines.filter(l => !resultLines.includes(l));
+      const extra = resultLines.filter(l => !expectedLines.includes(l));
+      if (missing.length === 0 && extra.length === 0) {
+        tr.className = 'pass';
+        statusTd.textContent = '통과';
+        detailTd.textContent = '';
+        passCount++;
+      } else {
+        tr.className = 'fail';
+        statusTd.textContent = '실패';
+        const detailLines = [];
+        if (missing.length) detailLines.push('빠진 것: ' + missing.join(' / '));
+        if (extra.length) detailLines.push('더 나온 것: ' + extra.join(' / '));
+        detailTd.className = 'detail-line';
+        detailTd.textContent = detailLines.join('\n');
+        failCount++;
+      }
+    }
+
+    tr.appendChild(statusTd);
+    tr.appendChild(detailTd);
+    tbody.appendChild(tr);
+  }
+
+  const total = passCount + failCount + unwrittenCount;
+  document.getElementById('summary').textContent =
+    '통과 ' + passCount + ' / 실패 ' + failCount + ' / 기대 미작성 ' + unwrittenCount + ' / 전체 ' + total;
+  document.getElementById('table').style.display = total ? '' : 'none';
+});
+</script>
+</body>
+</html>
