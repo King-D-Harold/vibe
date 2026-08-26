@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부킹 목록</title>
+<style>
+  body { font-family: sans-serif; margin: 20px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+  th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; font-size: 14px; }
+  th { background: #f2f2f2; }
+  tr.missing-required { background: #fde0e0; }
+  tr.voyage-format-mismatch { background: #fff3cd; }
+  tr.booking-duplicate { background: #d6e4ff; }
+  .badge { color: #b00000; font-weight: bold; }
+  #summary { margin-top: 10px; font-size: 14px; }
+</style>
+</head>
+<body>
+  <h1>부킹 목록</h1>
+  <input type="file" id="fileInput" accept=".csv">
+  <div id="summary"></div>
+  <table id="table" style="display:none">
+    <thead>
+      <tr>
+        <th>부킹번호</th>
+        <th>선명</th>
+        <th>항차</th>
+        <th>화주</th>
+        <th>컨테이너수</th>
+        <th>출항일</th>
+        <th>판정</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+<script>
+function parseCsvLine(line) {
+  const result = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++; }
+        else { inQuotes = false; }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      result.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  result.push(cur);
+  return result;
+}
+
+document.getElementById('fileInput').addEventListener('change', function (e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function (evt) {
+    const buffer = evt.target.result;
+    let text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    } catch (e) {
+      text = new TextDecoder('euc-kr').decode(buffer);
+    }
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const lines = text.split(/\r?\n/).filter(line => line.length > 0);
+
+    const EXPECTED_HEADERS = ['부킹번호', '선명', '항차', '화주', '컨테이너수', '출항일'];
+    const headerCols = parseCsvLine(lines[0]).map(h => h.trim());
+    const headerMismatch = headerCols.length !== EXPECTED_HEADERS.length ||
+      EXPECTED_HEADERS.some((h, i) => headerCols[i] !== h);
+    if (headerMismatch) {
+      document.getElementById('summary').textContent =
+        'CSV 헤더가 예상과 다릅니다. 예상: ' + EXPECTED_HEADERS.join(',') + ' / 실제: ' + headerCols.join(',');
+      document.getElementById('table').style.display = 'none';
+      return;
+    }
+
+    const rows = lines.slice(1).map(parseCsvLine);
+
+    const tbody = document.getElementById('tbody');
+    tbody.innerHTML = '';
+    let missingCount = 0;
+    let formatMismatchCount = 0;
+
+    const digitLenCounts = {};
+    rows.forEach(cols => {
+      const voyage = cols[2];
+      const match = voyage && voyage.match(/^(\d+)/);
+      if (match) {
+        const len = match[1].length;
+        digitLenCounts[len] = (digitLenCounts[len] || 0) + 1;
+      }
+    });
+    let modeLen = null;
+    let modeCount = -1;
+    for (const len in digitLenCounts) {
+      if (digitLenCounts[len] > modeCount) {
+        modeCount = digitLenCounts[len];
+        modeLen = Number(len);
+      }
+    }
+
+    const bookingNoCounts = {};
+    rows.forEach(cols => {
+      const bookingNo = cols[0];
+      if (bookingNo) bookingNoCounts[bookingNo] = (bookingNoCounts[bookingNo] || 0) + 1;
+    });
+
+    let duplicateCount = 0;
+
+    rows.forEach(cols => {
+      const [bookingNo, shipName, voyage, shipper, containers, etd] = cols;
+      const missingRequired = !bookingNo || !shipName || !voyage;
+      if (missingRequired) missingCount++;
+
+      const voyageMatch = voyage && voyage.match(/^(\d+)/);
+      const voyageFormatMismatch = !!voyageMatch &&
+        (voyageMatch[1].length !== modeLen || voyageMatch[1].startsWith('0'));
+      if (voyageFormatMismatch) formatMismatchCount++;
+
+      const bookingDuplicate = !!bookingNo && bookingNoCounts[bookingNo] > 1;
+      if (bookingDuplicate) duplicateCount++;
+
+      const tr = document.createElement('tr');
+      const rowClasses = [];
+      if (missingRequired) rowClasses.push('missing-required');
+      if (voyageFormatMismatch) rowClasses.push('voyage-format-mismatch');
+      if (bookingDuplicate) rowClasses.push('booking-duplicate');
+      tr.className = rowClasses.join(' ');
+
+      [bookingNo, shipName, voyage, shipper, containers, etd].forEach(val => {
+        const td = document.createElement('td');
+        td.textContent = val || '';
+        tr.appendChild(td);
+      });
+
+      const judgments = [];
+      if (missingRequired) judgments.push('필수 칸 없음');
+      if (voyageFormatMismatch) judgments.push('항차 형식 다름');
+      if (bookingDuplicate) judgments.push('부킹번호 중복');
+
+      const judgeTd = document.createElement('td');
+      judgeTd.textContent = judgments.join(' · ');
+      if (judgments.length) judgeTd.className = 'badge';
+      tr.appendChild(judgeTd);
+
+      tbody.appendChild(tr);
+    });
+
+    const summaryParts = (missingCount === 0 && formatMismatchCount === 0 && duplicateCount === 0)
+      ? ['걸린 줄 0건']
+      : ['필수 칸 없음 ' + missingCount + '건', '항차 형식 다름 ' + formatMismatchCount + '건', '부킹번호 중복 ' + duplicateCount + '건'];
+
+    document.getElementById('summary').textContent =
+      rows.length + '행 · ' + summaryParts.join(' · ');
+    document.getElementById('table').style.display = '';
+  };
+  reader.readAsArrayBuffer(file);
+});
+</script>
+</body>
+</html>

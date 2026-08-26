@@ -3,3 +3,9 @@ __pycache__/
 config/.env
 *.pyc
 config/fleet.demo.csv
+
+# 실데이터 파일 (파일명으로 제외 - 확장자 전체 차단 아님, 더미 CSV는 포함되지 않음)
+config/fleet.csv
+
+# 사본 폴더 (파일명에 "사본"이 들어간 디렉터리는 어디에 있든 제외)
+*사본*/
