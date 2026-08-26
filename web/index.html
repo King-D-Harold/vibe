@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>선대 현황판</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header>
+  <div class="head-in">
+    <h1>선대 현황판<span>AIS 실시간 · 영업팀</span></h1>
+    <div class="head-right">
+      <span class="stamp">갱신 <b id="stamp">-</b></span>
+      <label class="toggle"><input type="checkbox" id="auto" checked> 자동 갱신 60초</label>
+      <button id="refresh" class="primary">새로고침</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="demo-ribbon" id="demo-ribbon" hidden>
+    데모 데이터입니다 &mdash; 실제 선박 위치가 아닙니다. 업무 판단에 사용하지 마세요.
+  </div>
+
+  <div class="banner warn" id="banner">
+    <span class="dot"></span><span id="banner-msg">불러오는 중…</span>
+  </div>
+
+  <div class="tiles">
+    <div class="tile" data-filter="ALL"><div class="k">전체 선박</div><div class="v" id="c-total">-</div></div>
+    <div class="tile t-sail"  data-filter="SAILING"><div class="k">항해 중</div><div class="v" id="c-sailing">-</div></div>
+    <div class="tile t-stop"  data-filter="STOPPED"><div class="k">정지 (접안·정박·대기)</div><div class="v" id="c-stopped">-</div></div>
+    <div class="tile t-stale" data-filter="STALE"><div class="k">수신 끊김 (6시간+)</div><div class="v" id="c-stale">-</div></div>
+    <div class="tile t-none"  data-filter="NO_DATA"><div class="k">데이터 없음</div><div class="v" id="c-nodata">-</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>위치 개요도</h2>
+      <span class="note">해도가 아닌 개요도입니다. 항만 점을 기준으로 상대 위치만 보세요.</span>
+      <span class="spacer"></span>
+      <span class="legend">
+        <span><i style="background:#0f7a4a"></i>항해 중</span>
+        <span><i style="background:#a25a06"></i>정지</span>
+        <span><i style="background:#b3261e"></i>수신 끊김</span>
+        <span><i style="background:#9aa3af"></i>항만</span>
+      </span>
+      <button id="map-toggle" style="margin-left:12px">접기</button>
+    </div>
+    <div id="map-body">
+      <svg id="map" viewBox="0 0 1200 620" preserveAspectRatio="xMidYMid meet" role="img" aria-label="선박 위치 개요도"></svg>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="선명 · MMSI · 목적지 검색">
+      <select id="f-service"><option value="">전체 항로</option></select>
+      <select id="f-oper">
+        <option value="">전체 구분</option>
+        <option value="OWN">자사선</option>
+        <option value="CHARTER">용선</option>
+        <option value="PARTNER">제휴선</option>
+      </select>
+      <select id="f-state">
+        <option value="">전체 상태</option>
+        <option value="SAILING">항해 중</option>
+        <option value="STOPPED">정지</option>
+        <option value="STALE">수신 끊김</option>
+        <option value="NO_DATA">데이터 없음</option>
+      </select>
+      <button id="reset">필터 해제</button>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th data-sort="vessel_name">선박</th>
+            <th data-sort="service">항로</th>
+            <th data-sort="operator_label">구분</th>
+            <th data-sort="state">상태</th>
+            <th data-sort="location">현재 위치</th>
+            <th data-sort="sog" class="num">속도</th>
+            <th data-sort="destination">신고 목적지</th>
+            <th data-sort="eta_kst">신고 ETA</th>
+            <th data-sort="minutes_since">최종 수신</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div id="empty" class="empty" hidden></div>
+  </div>
+
+  <footer>
+    <b>읽을 때 주의할 점</b>
+    <ul>
+      <li><b>신고 목적지 / 신고 ETA</b> 는 AIS에서 <b>선원이 직접 손으로 입력</b>하는 값입니다. 미갱신·오타가 흔하므로 참고용으로만 보시고, 확정 정보는 사내 스케줄을 기준으로 하세요.</li>
+      <li><b>수신 끊김</b> 은 사고가 아니라 지상 AIS 수신 범위를 벗어난 경우가 대부분입니다 (원양 구간). 위성 AIS는 유료 소스가 필요합니다.</li>
+      <li><b>정지</b> 는 접안·정박·대기를 모두 포함합니다. 항만에서 멀리 떨어진 정지는 표류/대기로 표시됩니다.</li>
+      <li>위치·속도는 AIS 실측값이라 신뢰도가 높습니다. 목적지·ETA만 수기 입력입니다.</li>
+    </ul>
+  </footer>
+
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

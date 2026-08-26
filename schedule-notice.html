@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>일정 변경 공지문 생성기</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --card:#ffffff; --ink:#1b1d21; --muted:#6b7280;
+    --line:#e2e5ea; --accent:#2f5bd8; --accent-soft:#eaf0ff;
+    --warn:#b45309; --radius:10px;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Malgun Gothic","맑은 고딕",-apple-system,"Segoe UI",sans-serif;
+    font-size:14px; line-height:1.6;
+  }
+  header{ background:var(--card); border-bottom:1px solid var(--line); padding:18px 24px; }
+  header h1{margin:0; font-size:26px; letter-spacing:-.02em}
+  header p{margin:4px 0 0; color:var(--muted); font-size:12.5px}
+  .wrap{
+    max-width:1200px; margin:0 auto; padding:20px 24px 60px;
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px;
+  }
+  @media (max-width:940px){ .wrap{grid-template-columns:1fr} }
+
+  .panel{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:18px}
+  .panel + .panel{margin-top:16px}
+  .panel h2{margin:0 0 14px; font-size:14px; font-weight:700}
+  .panel h2 small{font-weight:400; color:var(--muted); margin-left:6px; font-size:12px}
+
+  label{display:block; font-size:12px; color:var(--muted); margin-bottom:4px}
+  input,select,textarea{
+    width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px;
+    font:inherit; font-size:13px; background:#fff; color:var(--ink);
+  }
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-soft); border-color:var(--accent)}
+  textarea{resize:vertical; min-height:56px}
+  .grid{display:grid; gap:10px}
+  .g2{grid-template-columns:1fr 1fr}
+  .g3{grid-template-columns:1.4fr 1fr 1fr}
+  @media (max-width:520px){ .g2,.g3{grid-template-columns:1fr} }
+  .field{min-width:0}
+
+  .item{border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:12px; background:#fcfcfd}
+  .item-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:10px}
+  .badge{
+    display:inline-flex; align-items:center; justify-content:center;
+    background:var(--accent-soft); color:var(--accent); font-weight:700; font-size:12px;
+    border-radius:5px; padding:2px 9px;
+  }
+  .row-label{font-size:11.5px; font-weight:700; color:var(--muted); margin:10px 0 4px; letter-spacing:.02em}
+  .row-label.after{color:var(--accent)}
+
+  button{font:inherit; cursor:pointer; border-radius:6px; border:1px solid var(--line); background:#fff; padding:7px 13px; font-size:13px}
+  button:hover{background:#f6f7f9}
+  button.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  button.primary:hover{filter:brightness(1.07)}
+  button.link{border:none; background:none; color:var(--muted); padding:2px 4px; font-size:12px; text-decoration:underline}
+  button.link:hover{color:#c0392b; background:none}
+  .btn-row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+
+  #out{
+    white-space:pre-wrap; word-break:break-word; font-family:"D2Coding",Consolas,"Malgun Gothic",monospace;
+    font-size:13px; line-height:1.75; background:#fbfbfc; border:1px solid var(--line);
+    border-radius:8px; padding:16px; min-height:420px;
+  }
+  .preview-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; flex-wrap:wrap}
+  .sticky{position:sticky; top:20px}
+  .hint{color:var(--warn); font-size:12px; margin-top:8px; display:none}
+  .toast{
+    position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(12px);
+    background:#1b1d21; color:#fff; padding:9px 18px; border-radius:20px; font-size:13px;
+    opacity:0; pointer-events:none; transition:.2s;
+  }
+  .toast.on{opacity:1; transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>일정 변경 공지문 생성기</h1>
+  <p>바뀐 일정을 입력하면 바로 쓸 수 있는 공지문 초안이 만들어집니다.</p>
+</header>
+
+<div class="wrap">
+
+  <div>
+    <div class="panel">
+      <h2>기본 정보</h2>
+      <div class="grid g2">
+        <div class="field">
+          <label for="org">발신 부서 / 조직</label>
+          <input id="org" placeholder="예) 경영기획팀">
+        </div>
+        <div class="field">
+          <label for="writer">담당자</label>
+          <input id="writer" placeholder="예) 홍길동 대리">
+        </div>
+        <div class="field">
+          <label for="target">수신 대상</label>
+          <input id="target" placeholder="예) 전 직원">
+        </div>
+        <div class="field">
+          <label for="contact">문의처 <small>(선택)</small></label>
+          <input id="contact" placeholder="예) 내선 1234 / hong@company.com">
+        </div>
+        <div class="field">
+          <label for="noticeDate">공지 일자</label>
+          <input id="noticeDate" type="date">
+        </div>
+        <div class="field">
+          <label for="tone">공지문 형식</label>
+          <select id="tone">
+            <option value="formal">사내 공문 (정식)</option>
+            <option value="brief">요약형 (게시판·메일)</option>
+            <option value="chat">메신저형 (짧게)</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid" style="margin-top:10px">
+        <div class="field">
+          <label for="extra">추가 안내사항 <small>(선택, 줄바꿈으로 여러 개)</small></label>
+          <textarea id="extra" placeholder="예) 변경된 일정 기준으로 자료 준비 부탁드립니다."></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>변경 일정 <small>기본 3건</small></h2>
+      <div id="items"></div>
+      <div class="btn-row">
+        <button type="button" id="addBtn">+ 항목 추가</button>
+        <button type="button" id="sampleBtn">예시 채우기</button>
+        <button type="button" id="resetBtn" class="link">전체 지우기</button>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel sticky">
+      <div class="preview-head">
+        <h2 style="margin:0">공지문 초안</h2>
+        <div class="btn-row">
+          <button type="button" id="copyBtn" class="primary">복사</button>
+          <button type="button" id="dlBtn">.txt 저장</button>
+        </div>
+      </div>
+      <div id="out"></div>
+      <div class="hint" id="hint"></div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var DAYS = ['일','월','화','수','목','금','토'];
+  var STORE_KEY = 'schedule-notice-draft';
+  var items = [];
+
+  function $(id) { return document.getElementById(id); }
+  var itemsBox = $('items');
+
+  /* ---------- 날짜/시간 포맷 ---------- */
+  function fmtDate(v) {
+    if (!v) return '';
+    var p = v.split('-');
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    if (isNaN(d.getTime())) return v;
+    return p[0] + '년 ' + (+p[1]) + '월 ' + (+p[2]) + '일(' + DAYS[d.getDay()] + ')';
+  }
+  function fmtDatePlain(v) {
+    if (!v) return '';
+    var p = v.split('-');
+    if (p.length !== 3) return v;
+    return p[0] + '년 ' + (+p[1]) + '월 ' + (+p[2]) + '일';
+  }
+  function fmtDateShort(v) {
+    if (!v) return '';
+    var p = v.split('-');
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    if (isNaN(d.getTime())) return v;
+    return (+p[1]) + '/' + (+p[2]) + '(' + DAYS[d.getDay()] + ')';
+  }
+  function fmtTime(s, e) {
+    if (!s && !e) return '';
+    if (s && e) return s + '~' + e;
+    return s || e;
+  }
+  function joinWhen(dateStr, s, e, short) {
+    var d = short ? fmtDateShort(dateStr) : fmtDate(dateStr);
+    var t = fmtTime(s, e);
+    if (d && t) return d + ' ' + t;
+    return d || t || '(미정)';
+  }
+
+  /* ---------- 항목 ---------- */
+  function blank() {
+    return { title:'', oldDate:'', oldStart:'', oldEnd:'', oldPlace:'',
+             newDate:'', newStart:'', newEnd:'', newPlace:'', reason:'' };
+  }
+
+  function render() {
+    itemsBox.innerHTML = '';
+    items.forEach(function (it, i) {
+      var box = document.createElement('div');
+      box.className = 'item';
+      box.innerHTML =
+        '<div class="item-head">' +
+          '<span class="badge">' + (i + 1) + '번 일정</span>' +
+          (items.length > 1 ? '<button type="button" class="link" data-del="1">삭제</button>' : '') +
+        '</div>' +
+
+        '<div class="field">' +
+          '<label>일정명</label>' +
+          '<input data-k="title" placeholder="예) 3분기 실적 보고회">' +
+        '</div>' +
+
+        '<div class="row-label">변경 전</div>' +
+        '<div class="grid g3">' +
+          '<div class="field"><label>날짜</label><input type="date" data-k="oldDate"></div>' +
+          '<div class="field"><label>시작</label><input type="time" data-k="oldStart"></div>' +
+          '<div class="field"><label>종료</label><input type="time" data-k="oldEnd"></div>' +
+        '</div>' +
+        '<div class="field" style="margin-top:8px"><label>장소 (선택)</label><input data-k="oldPlace" placeholder="예) 본사 3층 중회의실"></div>' +
+
+        '<div class="row-label after">변경 후</div>' +
+        '<div class="grid g3">' +
+          '<div class="field"><label>날짜</label><input type="date" data-k="newDate"></div>' +
+          '<div class="field"><label>시작</label><input type="time" data-k="newStart"></div>' +
+          '<div class="field"><label>종료</label><input type="time" data-k="newEnd"></div>' +
+        '</div>' +
+        '<div class="field" style="margin-top:8px"><label>장소 (선택)</label><input data-k="newPlace" placeholder="변경 없으면 비워두세요"></div>' +
+
+        '<div class="field" style="margin-top:10px"><label>변경 사유 (선택)</label><input data-k="reason" placeholder="예) 주요 참석자 출장 일정 조정"></div>';
+
+      Array.prototype.forEach.call(box.querySelectorAll('[data-k]'), function (el) {
+        var k = el.getAttribute('data-k');
+        el.value = it[k] || '';
+        el.addEventListener('input', function () { it[k] = el.value; update(); });
+      });
+
+      var del = box.querySelector('[data-del]');
+      if (del) del.addEventListener('click', function () {
+        var idx = items.indexOf(it);
+        if (idx > -1) items.splice(idx, 1);
+        render(); update();
+      });
+
+      itemsBox.appendChild(box);
+    });
+  }
+
+  /* ---------- 공지문 생성 ---------- */
+  function filled() {
+    return items.filter(function (it) {
+      return it.title.trim() || it.oldDate || it.newDate;
+    });
+  }
+
+  function lineFor(it, i, short) {
+    var title = it.title.trim() || '(일정명 미입력)';
+    var before = joinWhen(it.oldDate, it.oldStart, it.oldEnd, short);
+    var after  = joinWhen(it.newDate, it.newStart, it.newEnd, short);
+    if (it.oldPlace.trim()) before += ' / ' + it.oldPlace.trim();
+    var np = it.newPlace.trim() || it.oldPlace.trim();
+    if (np) after += ' / ' + np;
+
+    if (short) {
+      var one = (i + 1) + '. ' + title + ' : ' + before + ' → ' + after;
+      if (it.reason.trim()) one += ' (' + it.reason.trim() + ')';
+      return one;
+    }
+    var out = (i + 1) + ') ' + title + '\n' +
+              '   - 변경 전 : ' + before + '\n' +
+              '   - 변경 후 : ' + after;
+    if (it.reason.trim()) out += '\n   - 변경 사유 : ' + it.reason.trim();
+    return out;
+  }
+
+  function extraLines() {
+    return $('extra').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function build() {
+    var list = filled();
+    if (!list.length) return '';
+
+    var org     = $('org').value.trim();
+    var writer  = $('writer').value.trim();
+    var target  = $('target').value.trim() || '전 직원';
+    var contact = $('contact').value.trim();
+    var tone    = $('tone').value;
+    var today   = fmtDatePlain($('noticeDate').value);
+    var extras  = extraLines();
+
+    var titles = list.map(function (it) { return it.title.trim(); }).filter(Boolean);
+    var subject = '[공지] ' + (titles.length === 1
+      ? titles[0] + ' 일정 변경 안내'
+      : '일정 변경 안내 (총 ' + list.length + '건)');
+
+    var L = [];
+
+    if (tone === 'chat') {
+      L.push(subject.replace('[공지] ', '[일정 변경] '));
+      L.push('');
+      list.forEach(function (it, i) { L.push(lineFor(it, i, true)); });
+      if (extras.length) {
+        L.push('');
+        extras.forEach(function (s) { L.push('※ ' + s); });
+      }
+      if (contact) L.push('문의 : ' + contact);
+      return L.join('\n');
+    }
+
+    if (tone === 'brief') {
+      L.push(subject);
+      L.push('');
+      L.push('아래와 같이 일정이 변경되었습니다. 참고 부탁드립니다.');
+      L.push('');
+      list.forEach(function (it, i) { L.push(lineFor(it, i, false)); L.push(''); });
+      if (extras.length) {
+        extras.forEach(function (s) { L.push('※ ' + s); });
+        L.push('');
+      }
+      var foot = [];
+      if (contact) foot.push('문의 : ' + contact);
+      if (org) foot.push(org + (writer ? ' ' + writer : ''));
+      if (foot.length) L.push(foot.join(' / '));
+      return L.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '');
+    }
+
+    /* formal */
+    L.push(subject);
+    L.push('');
+    L.push('수신 : ' + target);
+    L.push('발신 : ' + (org || '(부서명)') + (writer ? ' ' + writer : ''));
+    L.push('');
+    L.push('안녕하십니까, ' + (org || '담당 부서') + '입니다.');
+    L.push('아래와 같이 일정이 변경되어 안내드리오니 업무에 참고하시기 바랍니다.');
+    L.push('');
+    L.push('■ 변경 내역 (총 ' + list.length + '건)');
+    list.forEach(function (it, i) { L.push(lineFor(it, i, false)); L.push(''); });
+    L.push('■ 안내사항');
+    if (extras.length) {
+      extras.forEach(function (s) { L.push('- ' + s); });
+    } else {
+      L.push('- 변경된 일정 기준으로 일정 확인 및 준비 부탁드립니다.');
+    }
+    L.push('- 기존 일정으로 등록된 캘린더 및 회의실 예약은 각자 수정해 주시기 바랍니다.');
+    if (contact) L.push('- 문의 : ' + contact);
+    L.push('');
+    L.push('감사합니다.');
+    L.push('');
+    if (today) L.push(today);
+    if (org) L.push(org + (writer ? ' ' + writer + ' 드림' : ' 드림'));
+
+    return L.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '');
+  }
+
+  /* ---------- 갱신 / 저장 ---------- */
+  function update() {
+    var text = build();
+    $('out').textContent = text || '왼쪽에 일정을 입력하면 공지문 초안이 여기에 표시됩니다.';
+
+    var missing = filled().filter(function (it) { return !it.newDate; }).length;
+    var hint = $('hint');
+    if (missing) {
+      hint.textContent = '변경 후 날짜가 비어 있는 항목이 ' + missing + '건 있습니다. 초안에는 (미정)으로 표기됩니다.';
+      hint.style.display = 'block';
+    } else {
+      hint.style.display = 'none';
+    }
+    save();
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        items: items,
+        meta: {
+          org: $('org').value, writer: $('writer').value, target: $('target').value,
+          contact: $('contact').value, noticeDate: $('noticeDate').value,
+          tone: $('tone').value, extra: $('extra').value
+        }
+      }));
+    } catch (e) { /* 저장 불가 환경 무시 */ }
+  }
+
+  function load() {
+    var raw = null;
+    try { raw = localStorage.getItem(STORE_KEY); } catch (e) { return false; }
+    if (!raw) return false;
+    try {
+      var d = JSON.parse(raw);
+      if (!d || !d.items || !d.items.length) return false;
+      items = d.items.map(function (it) {
+        var b = blank();
+        for (var k in b) { if (typeof it[k] === 'string') b[k] = it[k]; }
+        return b;
+      });
+      var m = d.meta || {};
+      ['org','writer','target','contact','noticeDate','tone','extra'].forEach(function (k) {
+        if (m[k] != null) $(k).value = m[k];
+      });
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    setTimeout(function () { t.classList.remove('on'); }, 1600);
+  }
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function isoOffset(n) {
+    var d = new Date();
+    d.setDate(d.getDate() + n);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  /* ---------- 버튼 ---------- */
+  $('addBtn').addEventListener('click', function () {
+    if (items.length >= 10) { toast('최대 10건까지 입력할 수 있습니다.'); return; }
+    items.push(blank());
+    render(); update();
+  });
+
+  $('resetBtn').addEventListener('click', function () {
+    items = [blank(), blank(), blank()];
+    ['org','writer','contact','extra'].forEach(function (k) { $(k).value = ''; });
+    $('target').value = '전 직원';
+    $('tone').value = 'formal';
+    $('noticeDate').value = isoOffset(0);
+    render(); update();
+    toast('입력 내용을 지웠습니다.');
+  });
+
+  $('sampleBtn').addEventListener('click', function () {
+    $('org').value = '경영기획팀';
+    $('writer').value = '홍길동 대리';
+    $('target').value = '전 직원';
+    $('contact').value = '내선 1234';
+    $('extra').value = '변경된 일정 기준으로 발표 자료 제출 바랍니다.';
+    items = [
+      { title:'3분기 실적 보고회', oldDate:isoOffset(3), oldStart:'10:00', oldEnd:'12:00', oldPlace:'본사 3층 중회의실',
+        newDate:isoOffset(5), newStart:'14:00', newEnd:'16:00', newPlace:'본사 5층 대회의실',
+        reason:'주요 참석자 출장 일정 조정' },
+      { title:'하반기 안전교육', oldDate:isoOffset(7), oldStart:'09:30', oldEnd:'11:30', oldPlace:'교육장',
+        newDate:isoOffset(14), newStart:'09:30', newEnd:'11:30', newPlace:'',
+        reason:'외부 강사 일정 변경' },
+      { title:'월간 부서장 회의', oldDate:isoOffset(10), oldStart:'16:00', oldEnd:'', oldPlace:'',
+        newDate:isoOffset(10), newStart:'11:00', newEnd:'', newPlace:'본사 3층 중회의실',
+        reason:'오후 임원 일정과 중복' }
+    ];
+    render(); update();
+    toast('예시를 채웠습니다.');
+  });
+
+  $('copyBtn').addEventListener('click', function () {
+    var text = build();
+    if (!text) { toast('먼저 일정을 입력해 주세요.'); return; }
+
+    function done() { toast('공지문을 복사했습니다.'); }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); }
+      catch (e) { toast('복사에 실패했습니다. 직접 선택해 주세요.'); }
+      document.body.removeChild(ta);
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else {
+      fallback();
+    }
+  });
+
+  $('dlBtn').addEventListener('click', function () {
+    var text = build();
+    if (!text) { toast('먼저 일정을 입력해 주세요.'); return; }
+    var blob = new Blob(['﻿' + text], { type: 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = '일정변경공지_' + ($('noticeDate').value || isoOffset(0)) + '.txt';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  });
+
+  ['org','writer','target','contact','noticeDate','tone','extra'].forEach(function (k) {
+    $(k).addEventListener('input', update);
+    $(k).addEventListener('change', update);
+  });
+
+  /* ---------- 초기화 ---------- */
+  if (!load()) {
+    items = [blank(), blank(), blank()];
+    $('noticeDate').value = isoOffset(0);
+    $('target').value = '전 직원';
+  }
+  if (!$('noticeDate').value) $('noticeDate').value = isoOffset(0);
+  render();
+  update();
+})();
+</script>
+</body>
+</html>
