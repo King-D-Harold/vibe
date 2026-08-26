@@ -13,10 +13,13 @@
   tr.booking-duplicate { background: #d6e4ff; }
   .badge { color: #b00000; font-weight: bold; }
   #summary { margin-top: 10px; font-size: 14px; }
+  #fxRate { font-size: 14px; }
+  #fxRate small { font-size: 11px; color: #666; }
 </style>
 </head>
 <body>
   <h1>부킹 목록 점검</h1>
+  <div id="fxRate">USD 1 = 《 불러오는 중… 》 원</div>
   <input type="file" id="fileInput" accept=".csv">
   <div id="summary"></div>
   <table id="table" style="display:none">
@@ -35,6 +38,20 @@
   </table>
 
 <script>
+(async function () {
+  const fxEl = document.getElementById('fxRate');
+  try {
+    const res = await fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=KRW');
+    if (!res.ok) throw new Error('환율 응답 실패');
+    const data = await res.json();
+    const krw = data.rates && data.rates.KRW;
+    if (typeof krw !== 'number') throw new Error('KRW 값 없음');
+    fxEl.innerHTML = 'USD 1 = 《 ' + krw.toLocaleString('ko-KR') + ' 》 원 <small>(' + data.date + ')</small>';
+  } catch (err) {
+    fxEl.textContent = 'USD 1 = 《 환율 못 가져옴 》 원';
+  }
+})();
+
 function parseCsvLine(line) {
   const result = [];
   let cur = '';
